@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RecipeJS - Final Version</title>
+<style>
+/* ===== Base Styles ===== */
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background:#f5f5f5; color:#333; line-height:1.6; }
+
+/* ===== Header ===== */
+header { background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); color:white; text-align:center; padding:2rem 1rem; box-shadow:0 2px 10px rgba(0,0,0,0.1);}
+header h1 { font-size:2.5rem; margin-bottom:0.5rem; }
+header p { font-size:1.1rem; opacity:0.9; }
+
+/* ===== Controls ===== */
+.controls { display:flex; flex-wrap:wrap; justify-content:center; gap:0.5rem 1rem; margin:1rem 0; }
+.controls button { padding:0.5rem 1rem; border:none; border-radius:8px; background-color:#667eea; color:white; cursor:pointer; transition:0.3s; }
+.controls button:hover { background-color:#764ba2; }
+#search-bar { padding:0.5rem; width:200px; border-radius:6px; border:1px solid #ccc; margin-right:1rem; }
+
+/* ===== Main Container ===== */
+main { max-width:1200px; margin:0 auto; padding:0 1rem; }
+#recipe-container { display:flex; flex-wrap:wrap; gap:1.5rem; justify-content:center; }
+#recipe-counter { text-align:center; margin-bottom:1rem; font-weight:bold; }
+
+/* ===== Recipe Cards ===== */
+.recipe-card { background:white; border-radius:12px; box-shadow:0 4px 6px rgba(0,0,0,0.1); padding:1.5rem; width:300px; transition:transform 0.3s ease,box-shadow 0.3s ease; position:relative; }
+.recipe-card:hover { transform:translateY(-5px); box-shadow:0 8px 15px rgba(0,0,0,0.2);}
+.recipe-card h3 { color:#667eea; font-size:1.5rem; margin-bottom:0.5rem; }
+.recipe-meta { display:flex; gap:1rem; margin:0.75rem 0; font-size:0.9rem; color:#666; }
+.recipe-card p { color:#555; line-height:1.5; }
+
+/* ===== Difficulty Badges ===== */
+.difficulty { padding:0.25rem 0.75rem; border-radius:20px; font-size:0.85rem; font-weight:bold; }
+.difficulty.easy { background-color:#d4edda; color:#155724; }
+.difficulty.medium { background-color:#fff3cd; color:#856404; }
+.difficulty.hard { background-color:#f8d7da; color:#721c24; }
+
+/* ===== Expandable Sections ===== */
+.toggle-btn { margin-top:0.5rem; padding:0.25rem 0.5rem; background:#667eea; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.9rem; transition:0.3s; }
+.toggle-btn:hover { background:#764ba2; }
+.expandable { display:none; margin-top:0.75rem; padding-left:1rem; border-left:2px solid #667eea; }
+.expandable li { margin-bottom:0.25rem; }
+
+/* ===== Favorite Heart ===== */
+.favorite-btn { position:absolute; top:12px; right:12px; font-size:1.4rem; cursor:pointer; color:#ccc; transition:0.3s;}
+.favorite-btn.favorited { color:red; }
+</style>
+</head>
+<body>
+<header>
+    <h1>🍳 RecipeJS</h1>
+    <p>Your Functional Cooking Companion</p>
+</header>
+
+<main>
+    <div class="controls">
+        <input type="text" id="search-bar" placeholder="Search recipes...">
+        <button data-filter="all">All Recipes</button>
+        <button data-filter="easy">Easy Recipes</button>
+        <button data-filter="medium">Medium Recipes</button>
+        <button data-filter="hard">Hard Recipes</button>
+        <button data-filter="quick">Quick Recipes (&lt;30 min)</button>
+        <button data-filter="favorites">Favorites</button>
+        <button data-sort="name">Sort: Name (A–Z)</button>
+        <button data-sort="time">Sort: Time (Fastest First)</button>
+    </div>
+    <div id="recipe-counter"></div>
+    <div id="recipe-container"></div>
+</main>
+
+<script>
+const RecipeApp = (function(){
+    const recipes = [
+        {
+            id: 1, title:"Spaghetti Carbonara", time:25, difficulty:"easy", category:"pasta",
+            description:"A creamy Italian pasta dish made with eggs, cheese, pancetta, and black pepper.",
+            ingredients:["Spaghetti","Eggs","Pancetta","Parmesan","Black Pepper"],
+            steps:["Boil spaghetti",["Cook pancetta","Mix eggs and cheese"],"Combine pasta and sauce","Serve hot"]
+        },
+        {
+            id:2, title:"Chicken Tikka Masala", time:45, difficulty:"medium", category:"curry",
+            description:"Tender chicken pieces in a creamy, spiced tomato sauce.",
+            ingredients:["Chicken","Yogurt","Spices","Tomatoes","Cream"],
+            steps:["Marinate chicken","Grill chicken",["Prepare sauce","Add tomatoes & cream","Simmer 10 min"],"Combine and serve"]
+        },
+        {
+            id:3, title:"Greek Salad", time:15, difficulty:"easy", category:"salad",
+            description:"Fresh vegetables, feta cheese, and olives tossed in olive oil and herbs.",
+            ingredients:["Cucumber","Tomatoes","Onion","Feta","Olives","Olive Oil"],
+            steps:["Chop vegetables","Mix all ingredients","Drizzle olive oil","Serve fresh"]
+        }
+    ];
+
+    const recipeContainer = document.querySelector('#recipe-container');
+    const filterButtons = document.querySelectorAll('.controls button[data-filter]');
+    const sortButtons = document.querySelectorAll('.controls button[data-sort]');
+    const searchBar = document.getElementById('search-bar');
+    const recipeCounter = document.getElementById('recipe-counter');
+
+    let currentFilter='all', currentSort=null, searchQuery='', favorites=JSON.parse(localStorage.getItem('favorites')||'[]');
+
+    // ===== Recursive Steps Renderer =====
+    const renderSteps = (steps)=>{
+        if(!steps||steps.length===0) return '';
+        const ul=document.createElement('ul');
+        steps.forEach(step=>{
+            const li=document.createElement('li');
+            if(Array.isArray(step)) li.appendChild(renderSteps(step));
+            else li.textContent=step;
+            ul.appendChild(li);
+        });
+        return ul;
+    };
+
+    // ===== Recipe Card =====
+    const createRecipeCard = (recipe)=>{
+        const card=document.createElement('div'); card.className='recipe-card'; card.dataset.id=recipe.id;
+
+        card.innerHTML=`
+            <span class="favorite-btn ${favorites.includes(recipe.id)?'favorited':''}">&#10084;</span>
+            <h3>${recipe.title}</h3>
+            <div class="recipe-meta">
+                <span>⏱️ ${recipe.time} min</span>
+                <span class="difficulty ${recipe.difficulty}">${recipe.difficulty}</span>
+            </div>
+            <p>${recipe.description}</p>
+            <button class="toggle-btn" data-action="steps">Show Steps</button>
+            <ul class="expandable steps"></ul>
+            <button class="toggle-btn" data-action="ingredients">Show Ingredients</button>
+            <ul class="expandable ingredients"></ul>
+        `;
+
+        // populate steps
+        const stepsContainer=card.querySelector('.steps'); stepsContainer.appendChild(renderSteps(recipe.steps));
+        // populate ingredients
+        const ingContainer=card.querySelector('.ingredients'); recipe.ingredients.forEach(i=>{ const li=document.createElement('li'); li.textContent=i; ingContainer.appendChild(li); });
+
+        return card;
+    };
+
+    // ===== Filter & Sort =====
+    const filterRecipes=(arr, filter)=>{
+        switch(filter){
+            case 'easy': return arr.filter(r=>r.difficulty==='easy');
+            case 'medium': return arr.filter(r=>r.difficulty==='medium');
+            case 'hard': return arr.filter(r=>r.difficulty==='hard');
+            case 'quick': return arr.filter(r=>r.time<30);
+            case 'favorites': return arr.filter(r=>favorites.includes(r.id));
+            default: return arr;
+        }
+    };
+    const sortRecipes=(arr, sort)=>{
+        const copy=[...arr];
+        if(sort==='name') return copy.sort((a,b)=>a.title.localeCompare(b.title));
+        if(sort==='time') return copy.sort((a,b)=>a.time-b.time);
+        return copy;
+    };
+    const searchRecipes=(arr, query)=>{
+        if(!query) return arr;
+        query=query.toLowerCase();
+        return arr.filter(r=>r.title.toLowerCase().includes(query) || r.ingredients.some(i=>i.toLowerCase().includes(query)));
+    };
+
+    // ===== Update Display =====
+    const updateDisplay=()=>{
+        let displayed=filterRecipes(recipes,currentFilter);
+        displayed=sortRecipes(displayed,currentSort);
+        displayed=searchRecipes(displayed,searchQuery);
+
+        recipeContainer.innerHTML='';
+        displayed.forEach(r=>recipeContainer.appendChild(createRecipeCard(r)));
+        recipeCounter.textContent=`Showing ${displayed.length} of ${recipes.length} recipes`;
+    };
+
+    // ===== Debounce for Search =====
+    const debounce=(fn, delay=300)=>{
+        let timer; return function(...args){ clearTimeout(timer); timer=setTimeout(()=>fn.apply(this,args),delay);}
+    };
+
+    // ===== Event Listeners =====
+    filterButtons.forEach(btn=>btn.addEventListener('click',()=>{ currentFilter=btn.dataset.filter; updateDisplay(); }));
+    sortButtons.forEach(btn=>btn.addEventListener('click',()=>{ currentSort=btn.dataset.sort; updateDisplay(); }));
+
+    searchBar.addEventListener('input', debounce(e=>{ searchQuery=e.target.value; updateDisplay(); },300));
+
+    // Toggle steps, ingredients, favorites using event delegation
+    recipeContainer.addEventListener('click', e=>{
+        const card=e.target.closest('.recipe-card');
+        if(!card) return;
+        const id=parseInt(card.dataset.id);
+
+        if(e.target.classList.contains('toggle-btn')){
+            const action=e.target.dataset.action;
+            const ul=card.querySelector(`.${action}`);
+            if(ul.style.display==='block'){ ul.style.display='none'; e.target.textContent='Show '+action.charAt(0).toUpperCase()+action.slice(1);}
+            else { ul.style.display='block'; e.target.textContent='Hide '+action.charAt(0).toUpperCase()+action.slice(1);}
+        }
+        else if(e.target.classList.contains('favorite-btn')){
+            if(favorites.includes(id)) favorites=favorites.filter(f=>f!==id);
+            else favorites.push(id);
+            localStorage.setItem('favorites',JSON.stringify(favorites));
+            updateDisplay();
+        }
+    });
+
+    return { init:updateDisplay };
+})();
+RecipeApp.init();
+</script>
+</body>
+</html>
